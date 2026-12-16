@@ -5,17 +5,17 @@ on:
     branches:
       - main
 
-env:
-  OCI_CLI_FINGERPRINT: ${{ secrets.OCI_CLI_FINGERPRINT }}
-  OCI_CLI_KEY_CONTENT: ${{ secrets.OCI_CLI_KEY_CONTENT }}
-  OCI_CLI_REGION: ${{ secrets.OCI_CLI_REGION }}
-  OCI_CLI_TENANCY: ${{ secrets.OCI_CLI_TENANCY }}
-  OCI_CLI_USER: ${{ secrets.OCI_CLI_USER }}
-
 jobs:
   build-dbmigrator-image:
     if: github.ref == 'refs/heads/main'
+    environment: image-publishing
     runs-on: ubuntu-latest
+    env:
+      OCI_CLI_FINGERPRINT: ${{ secrets.OCI_CLI_FINGERPRINT }}
+      OCI_CLI_KEY_CONTENT: ${{ secrets.OCI_CLI_KEY_CONTENT }}
+      OCI_CLI_REGION: ${{ secrets.OCI_CLI_REGION }}
+      OCI_CLI_TENANCY: ${{ secrets.OCI_CLI_TENANCY }}
+      OCI_CLI_USER: ${{ secrets.OCI_CLI_USER }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
@@ -42,7 +42,14 @@ jobs:
 
   build-server-image:
     if: github.ref == 'refs/heads/main'
+    environment: image-publishing
     runs-on: ubuntu-latest
+    env:
+      OCI_CLI_FINGERPRINT: ${{ secrets.OCI_CLI_FINGERPRINT }}
+      OCI_CLI_KEY_CONTENT: ${{ secrets.OCI_CLI_KEY_CONTENT }}
+      OCI_CLI_REGION: ${{ secrets.OCI_CLI_REGION }}
+      OCI_CLI_TENANCY: ${{ secrets.OCI_CLI_TENANCY }}
+      OCI_CLI_USER: ${{ secrets.OCI_CLI_USER }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
@@ -69,7 +76,14 @@ jobs:
 
   build-syncer-image:
     if: github.ref == 'refs/heads/main'
+    environment: image-publishing
     runs-on: ubuntu-latest
+    env:
+      OCI_CLI_FINGERPRINT: ${{ secrets.OCI_CLI_FINGERPRINT }}
+      OCI_CLI_KEY_CONTENT: ${{ secrets.OCI_CLI_KEY_CONTENT }}
+      OCI_CLI_REGION: ${{ secrets.OCI_CLI_REGION }}
+      OCI_CLI_TENANCY: ${{ secrets.OCI_CLI_TENANCY }}
+      OCI_CLI_USER: ${{ secrets.OCI_CLI_USER }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v5

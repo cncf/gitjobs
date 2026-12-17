@@ -5,11 +5,14 @@ use std::sync::Arc;
 use anyhow::Result;
 use async_trait::async_trait;
 use deadpool_postgres::Pool;
+#[cfg(test)]
+use mockall::automock;
 use tracing::{instrument, trace};
 
 use crate::syncer::{Foundation, Member, Project};
 
 /// Abstraction layer over the database. Trait that defines operations a `DB` must support.
+#[cfg_attr(test, automock)]
 #[async_trait]
 pub(crate) trait DB {
     /// Adds a new member to a foundation.

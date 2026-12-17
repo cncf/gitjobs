@@ -25,3 +25,5 @@ tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 
 [dev-dependencies]
+axum = { workspace = true }
+mockall = { workspace = true }

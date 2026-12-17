@@ -8,7 +8,7 @@ use futures::stream::{self, StreamExt};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use tokio::time::timeout;
-use tracing::{debug, info, instrument};
+use tracing::{debug, info, instrument, warn};
 
 use crate::db::DynDB;
 
@@ -85,7 +85,8 @@ impl Syncer {
         Ok(())
     }
 
-    /// Synchronize the members of the provided foundation.
+    /// Synchronize the members of the provided foundation. Landscape members without a
+    /// logo are not added or updated, but they are kept when already in the database.
     #[instrument(fields(foundation = foundation.name), skip_all, err)]
     async fn sync_members(&self, foundation: Foundation) -> Result<()> {
         // Get members from landscape
@@ -129,6 +130,10 @@ impl Syncer {
             })
             .collect();
         for member in members_added {
+            if member.logo_url.is_empty() {
+                warn!(name = member.name, "member has no logo, not adding it");
+                continue;
+            }
             debug!(name = member.name, "adding member");
             self.db.add_member(&member).await?;
         }
@@ -166,6 +171,10 @@ impl Syncer {
             })
             .collect();
         for member in members_updated {
+            if member.logo_url.is_empty() {
+                warn!(name = member.name, "member has no logo, not updating it");
+                continue;
+            }
             debug!(name = member.name, "updating member");
             self.db.update_member(&member).await?;
         }
@@ -173,7 +182,8 @@ impl Syncer {
         Ok(())
     }
 
-    /// Synchronize the projects of the provided foundation.
+    /// Synchronize the projects of the provided foundation. Landscape projects without a
+    /// logo are not added or updated, but they are kept when already in the database.
     #[instrument(fields(foundation = foundation.name), skip_all, err)]
     async fn sync_projects(&self, foundation: Foundation) -> Result<()> {
         // Get projects from landscape
@@ -213,6 +223,10 @@ impl Syncer {
             })
             .collect();
         for project in projects_added {
+            if project.logo_url.is_empty() {
+                warn!(name = project.name, "project has no logo, not adding it");
+                continue;
+            }
             debug!(name = project.name, "adding project");
             self.db.add_project(&project).await?;
         }
@@ -250,6 +264,10 @@ impl Syncer {
             })
             .collect();
         for project in projects_updated {
+            if project.logo_url.is_empty() {
+                warn!(name = project.name, "project has no logo, not updating it");
+                continue;
+            }
             debug!(name = project.name, "updating project");
             self.db.update_project(&project).await?;
         }
@@ -319,4 +337,214 @@ pub(crate) struct Project {
     pub maturity: String,
     /// URL to the project's logo image.
     pub logo_url: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use axum::{Json, Router, routing::get};
+    use serde_json::{Value, json};
+    use tokio::net::TcpListener;
+
+    use crate::db::MockDB;
+
+    use super::*;
+
+    /// Name of the foundation used in tests.
+    const FOUNDATION: &str = "foundation1";
+    /// Path of the landscape API endpoint that returns the members.
+    const MEMBERS_PATH: &str = "/api/members/all.json";
+    /// Path of the landscape API endpoint that returns the projects.
+    const PROJECTS_PATH: &str = "/api/projects/all.json";
+
+    #[tokio::test]
+    async fn test_sync_members_keeps_existing_member_without_logo() {
+        // Setup landscape with two members that changed level, the first one without logo
+        let foundation = start_landscape(
+            MEMBERS_PATH,
+            json!([
+                {"name": "Member 1 (Gold)", "subcategory": "Gold", "logo_url": ""},
+                {"name": "Member 2 (Gold)", "subcategory": "Gold", "logo_url": "logo2"},
+            ]),
+        )
+        .await;
+
+        // Setup database expectations
+        let mut db = MockDB::new();
+        db.expect_list_members()
+            .times(1)
+            .withf(|foundation| foundation == FOUNDATION)
+            .returning(|_| {
+                Ok(vec![
+                    sample_member("Member 1", "Silver", "logo1"),
+                    sample_member("Member 2", "Silver", "logo2"),
+                    sample_member("Member 3", "Silver", "logo3"),
+                ])
+            });
+        db.expect_add_member().never();
+        db.expect_remove_member()
+            .times(1)
+            .withf(|foundation, name| foundation == FOUNDATION && name == "Member 3")
+            .returning(|_, _| Ok(()));
+        db.expect_update_member()
+            .times(1)
+            .withf(|member| {
+                member.foundation == FOUNDATION
+                    && member.name == "Member 2"
+                    && member.level == "Gold"
+                    && member.logo_url == "logo2"
+            })
+            .returning(|_| Ok(()));
+
+        // Check members are synchronized successfully
+        Syncer::new(Arc::new(db)).sync_members(foundation).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn test_sync_members_skips_new_member_without_logo() {
+        // Setup landscape with a member without logo before a valid one
+        let foundation = start_landscape(
+            MEMBERS_PATH,
+            json!([
+                {"name": "Member 1 (Gold)", "subcategory": "Gold", "logo_url": ""},
+                {"name": "Member 2 (Gold)", "subcategory": "Gold", "logo_url": "logo2"},
+            ]),
+        )
+        .await;
+
+        // Setup database expectations
+        let mut db = MockDB::new();
+        db.expect_list_members()
+            .times(1)
+            .withf(|foundation| foundation == FOUNDATION)
+            .returning(|_| Ok(vec![]));
+        db.expect_add_member()
+            .times(1)
+            .withf(|member| {
+                member.foundation == FOUNDATION
+                    && member.name == "Member 2"
+                    && member.level == "Gold"
+                    && member.logo_url == "logo2"
+            })
+            .returning(|_| Ok(()));
+        db.expect_remove_member().never();
+        db.expect_update_member().never();
+
+        // Check members are synchronized successfully
+        Syncer::new(Arc::new(db)).sync_members(foundation).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn test_sync_projects_keeps_existing_project_without_logo() {
+        // Setup landscape with two projects that changed maturity, the first one without logo
+        let foundation = start_landscape(
+            PROJECTS_PATH,
+            json!([
+                {"name": "Project 1", "maturity": "graduated", "logo_url": ""},
+                {"name": "Project 2", "maturity": "graduated", "logo_url": "logo2"},
+            ]),
+        )
+        .await;
+
+        // Setup database expectations
+        let mut db = MockDB::new();
+        db.expect_list_projects()
+            .times(1)
+            .withf(|foundation| foundation == FOUNDATION)
+            .returning(|_| {
+                Ok(vec![
+                    sample_project("Project 1", "incubating", "logo1"),
+                    sample_project("Project 2", "incubating", "logo2"),
+                    sample_project("Project 3", "incubating", "logo3"),
+                ])
+            });
+        db.expect_add_project().never();
+        db.expect_remove_project()
+            .times(1)
+            .withf(|foundation, name| foundation == FOUNDATION && name == "Project 3")
+            .returning(|_, _| Ok(()));
+        db.expect_update_project()
+            .times(1)
+            .withf(|project| {
+                project.foundation == FOUNDATION
+                    && project.name == "Project 2"
+                    && project.maturity == "graduated"
+                    && project.logo_url == "logo2"
+            })
+            .returning(|_| Ok(()));
+
+        // Check projects are synchronized successfully
+        Syncer::new(Arc::new(db)).sync_projects(foundation).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn test_sync_projects_skips_new_project_without_logo() {
+        // Setup landscape with a project without logo before a valid one
+        let foundation = start_landscape(
+            PROJECTS_PATH,
+            json!([
+                {"name": "Project 1", "maturity": "graduated", "logo_url": ""},
+                {"name": "Project 2", "maturity": "graduated", "logo_url": "logo2"},
+            ]),
+        )
+        .await;
+
+        // Setup database expectations
+        let mut db = MockDB::new();
+        db.expect_list_projects()
+            .times(1)
+            .withf(|foundation| foundation == FOUNDATION)
+            .returning(|_| Ok(vec![]));
+        db.expect_add_project()
+            .times(1)
+            .withf(|project| {
+                project.foundation == FOUNDATION
+                    && project.name == "Project 2"
+                    && project.maturity == "graduated"
+                    && project.logo_url == "logo2"
+            })
+            .returning(|_| Ok(()));
+        db.expect_remove_project().never();
+        db.expect_update_project().never();
+
+        // Check projects are synchronized successfully
+        Syncer::new(Arc::new(db)).sync_projects(foundation).await.unwrap();
+    }
+
+    // Helpers.
+
+    /// Builds a member of the test foundation.
+    fn sample_member(name: &str, level: &str, logo_url: &str) -> Member {
+        Member {
+            foundation: FOUNDATION.to_string(),
+            name: name.to_string(),
+            level: level.to_string(),
+            logo_url: logo_url.to_string(),
+        }
+    }
+
+    /// Builds a project of the test foundation.
+    fn sample_project(name: &str, maturity: &str, logo_url: &str) -> Project {
+        Project {
+            foundation: FOUNDATION.to_string(),
+            name: name.to_string(),
+            maturity: maturity.to_string(),
+            logo_url: logo_url.to_string(),
+        }
+    }
+
+    /// Starts a local landscape API that serves the body provided on the given path, and
+    /// returns a foundation that uses it.
+    async fn start_landscape(path: &str, body: Value) -> Foundation {
+        let router = Router::new().route(path, get(move || async move { Json(body) }));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let landscape_url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+
+        Foundation {
+            name: FOUNDATION.to_string(),
+            landscape_url,
+        }
+    }
 }

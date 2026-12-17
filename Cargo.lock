@@ -1943,10 +1943,12 @@ version = "0.0.1"
 dependencies = [
  "anyhow",
  "async-trait",
+ "axum",
  "clap",
  "deadpool-postgres",
  "figment",
  "futures",
+ "mockall",
  "openssl",
  "postgres-openssl",
  "regex",

@@ -5,11 +5,16 @@ on:
     branches:
       - main
 
+permissions: {}
+
 jobs:
   build-dbmigrator-image:
     if: github.ref == 'refs/heads/main'
     environment: image-publishing
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
     env:
       OCI_CLI_FINGERPRINT: ${{ secrets.OCI_CLI_FINGERPRINT }}
       OCI_CLI_KEY_CONTENT: ${{ secrets.OCI_CLI_KEY_CONTENT }}
@@ -18,15 +23,17 @@ jobs:
       OCI_CLI_USER: ${{ secrets.OCI_CLI_USER }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - name: Login to OCI Registry
         id: login-ocir
-        uses: oracle-actions/login-ocir@v1.3.0
+        uses: oracle-actions/login-ocir@d65011bf8c9300e51a98658388a0fb46d1ed54b1 # v1.3.0
         with:
           auth_token: ${{ secrets.OCI_AUTH_TOKEN }}
       - name: Get gitjobs-dbmigrator OCIR repository
         id: get-ocir-repository-dbmigrator
-        uses: oracle-actions/get-ocir-repository@v1.3.0
+        uses: oracle-actions/get-ocir-repository@a6aaaa91d8949abe4317ef58e09121b8f00327e1 # v1.3.0
         with:
           name: gitjobs/dbmigrator
           compartment: ${{ secrets.OCI_COMPARTMENT_OCID }}
@@ -36,14 +43,17 @@ jobs:
         run: |
           docker build \
             -f database/migrations/Dockerfile \
-            -t $OCIR_REPOSITORY:$GITHUB_SHA \
+            -t "$OCIR_REPOSITORY:$GITHUB_SHA" \
             .
-          docker push $OCIR_REPOSITORY:$GITHUB_SHA
+          docker push "$OCIR_REPOSITORY:$GITHUB_SHA"
 
   build-server-image:
     if: github.ref == 'refs/heads/main'
     environment: image-publishing
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
     env:
       OCI_CLI_FINGERPRINT: ${{ secrets.OCI_CLI_FINGERPRINT }}
       OCI_CLI_KEY_CONTENT: ${{ secrets.OCI_CLI_KEY_CONTENT }}
@@ -52,15 +62,17 @@ jobs:
       OCI_CLI_USER: ${{ secrets.OCI_CLI_USER }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - name: Login to OCI Registry
         id: login-ocir
-        uses: oracle-actions/login-ocir@v1.3.0
+        uses: oracle-actions/login-ocir@d65011bf8c9300e51a98658388a0fb46d1ed54b1 # v1.3.0
         with:
           auth_token: ${{ secrets.OCI_AUTH_TOKEN }}
       - name: Get gitjobs-server OCIR repository
         id: get-ocir-repository-server
-        uses: oracle-actions/get-ocir-repository@v1.3.0
+        uses: oracle-actions/get-ocir-repository@a6aaaa91d8949abe4317ef58e09121b8f00327e1 # v1.3.0
         with:
           name: gitjobs/server
           compartment: ${{ secrets.OCI_COMPARTMENT_OCID }}
@@ -70,14 +82,17 @@ jobs:
         run: |
           docker build \
             -f gitjobs-server/Dockerfile \
-            -t $OCIR_REPOSITORY:$GITHUB_SHA \
+            -t "$OCIR_REPOSITORY:$GITHUB_SHA" \
             .
-          docker push $OCIR_REPOSITORY:$GITHUB_SHA
+          docker push "$OCIR_REPOSITORY:$GITHUB_SHA"
 
   build-syncer-image:
     if: github.ref == 'refs/heads/main'
     environment: image-publishing
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
     env:
       OCI_CLI_FINGERPRINT: ${{ secrets.OCI_CLI_FINGERPRINT }}
       OCI_CLI_KEY_CONTENT: ${{ secrets.OCI_CLI_KEY_CONTENT }}
@@ -86,15 +101,17 @@ jobs:
       OCI_CLI_USER: ${{ secrets.OCI_CLI_USER }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - name: Login to OCI Registry
         id: login-ocir
-        uses: oracle-actions/login-ocir@v1.3.0
+        uses: oracle-actions/login-ocir@d65011bf8c9300e51a98658388a0fb46d1ed54b1 # v1.3.0
         with:
           auth_token: ${{ secrets.OCI_AUTH_TOKEN }}
       - name: Get gitjobs-syncer OCIR repository
         id: get-ocir-repository-syncer
-        uses: oracle-actions/get-ocir-repository@v1.3.0
+        uses: oracle-actions/get-ocir-repository@a6aaaa91d8949abe4317ef58e09121b8f00327e1 # v1.3.0
         with:
           name: gitjobs/syncer
           compartment: ${{ secrets.OCI_COMPARTMENT_OCID }}
@@ -104,6 +121,6 @@ jobs:
         run: |
           docker build \
             -f gitjobs-syncer/Dockerfile \
-            -t $OCIR_REPOSITORY:$GITHUB_SHA \
+            -t "$OCIR_REPOSITORY:$GITHUB_SHA" \
             .
-          docker push $OCIR_REPOSITORY:$GITHUB_SHA
+          docker push "$OCIR_REPOSITORY:$GITHUB_SHA"

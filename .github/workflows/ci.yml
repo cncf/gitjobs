@@ -5,15 +5,22 @@ on:
     branches:
       - main
 
+permissions: {}
+
 jobs:
   lint-and-test-server:
     runs-on:
       labels: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: 1.99.1
           components: clippy, rustfmt
@@ -31,9 +38,14 @@ jobs:
   lint-templates:
     runs-on:
       labels: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - name: Install djlint
         run: pip install djlint==1.44.2
       - name: Run djlint
@@ -46,11 +58,16 @@ jobs:
   check-js-files-format:
     runs-on:
       labels: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - name: Run prettier
-        uses: creyD/prettier_action@v4.6
+        uses: creyD/prettier_action@8c18391fdc98ed0d884c6345f03975edac71b8f0 # v4.6
         with:
           dry: true
           prettier_options: --check gitjobs-server/static/js/**/*.js tests/unit/**/*.js tests/unit/**/*.mjs --config gitjobs-server/static/js/.prettierrc.yaml
@@ -58,11 +75,16 @@ jobs:
   test-frontend-unit:
     runs-on:
       labels: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - name: Setup Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 22
           cache: npm
@@ -80,9 +102,10 @@ jobs:
   test-database:
     runs-on:
       labels: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
-      packages: read
+      packages: read # Pull GHCR test container images
     container: ghcr.io/cncf/gitjobs/db-tests
     services:
       postgres:
@@ -96,12 +119,22 @@ jobs:
         options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
     steps:
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - name: Apply database migrations
         working-directory: ./database/migrations
-        run: TERN_CONF=../../../.github/workflows/tern.conf PGPORT=${{ job.services.postgres.ports[5432] }} ./migrate.sh
+        env:
+          PGPORT: ${{ job.services.postgres.ports['5432'] }}
+          TERN_CONF: ../../../.github/workflows/tern.conf
+        run: ./migrate.sh
       - name: Install pgtap database extension
-        run: PGPASSWORD=tests psql -h postgres -p ${{ job.services.postgres.ports[5432] }} -U tests tests -c 'create extension pgtap;'
+        env:
+          PGPASSWORD: tests
+          PGPORT: ${{ job.services.postgres.ports['5432'] }}
+        run: psql -h postgres -p "$PGPORT" -U tests tests -c 'create extension pgtap;'
       - name: Run database tests
         working-directory: ./database/tests
-        run: PGPASSWORD=tests pg_prove --host postgres --dbname tests --username tests --verbose schema/*.sql functions/*/*.sql
+        env:
+          PGPASSWORD: tests
+        run: pg_prove --host postgres --dbname tests --username tests --verbose schema/*.sql functions/*/*.sql

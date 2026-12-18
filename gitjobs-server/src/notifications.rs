@@ -216,7 +216,7 @@ impl Worker {
         if let Some(whitelist) = &self.cfg.rcpts_whitelist {
             let allowed = !whitelist.is_empty() && whitelist.iter().any(|allowed| allowed == to_address);
             if !allowed {
-                warn!(%to_address, "email recipient not allowed; skipping send");
+                warn!("email recipient not allowed; skipping send");
                 return Ok(());
             }
         }

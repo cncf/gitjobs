@@ -191,7 +191,7 @@ impl DBAuth for PgDB {
         Ok(user)
     }
 
-    #[instrument(skip(self), err)]
+    #[instrument(skip(self, username), err)]
     async fn get_user_by_username(&self, username: &str) -> Result<Option<User>> {
         trace!("db: get user (by username)");
 
